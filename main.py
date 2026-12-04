@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from db import get_db
-from models import LakeRow
+from models import LakeRow, RunRow
+from datetime import datetime
 
 
 app = FastAPI(title = "GLOF Monitoring API")
@@ -25,6 +26,15 @@ class Lake(BaseModel):
     max_lon: float | None = None
     min_lat: float | None = None
     max_lat: float | None = None
+
+class Run(BaseModel):
+    model_config = ConfigDict(from_attributes = True)
+
+    id: str
+    lake_id: int
+    parent_run_id: str | None = None
+    status: str
+    created_at: datetime
 
 class LakeCreate(BaseModel):
     name: str
@@ -77,17 +87,40 @@ def upload_data(
 
 
     run_id =  uuid.uuid4().hex
+
+    run = RunRow(id=run_id, lake_id=lake_id, status="uploading")
+    db.add(run)
+    db.commit()
+
     #Create folder for every run id means for every upload
     folder = Path("data/runs") / run_id
     folder.mkdir(parents=True, exist_ok=True)
 
     #so for every file upload save it in folder
-    for f in all_files:
-        with open(folder / f.filename, "wb") as out:
-            shutil.copyfileobj(f.file, out)
+    try:
+        for f in all_files:
+            with open(folder / f.filename, "wb") as out:
+                shutil.copyfileobj(f.file, out)
+    except OSError:
+        run.status = "failed"
+        db.commit()
+        raise HTTPException(status_code=500, detail="Saving the uploaded file failed")
 
+    run.status = "uploaded"
+    db.commit()
     
     return {"run_id": run_id}
+
+def find_run(db:Session , run_id: str) -> RunRow:
+    run = db.get(RunRow, run_id)
+    if run is None:
+        raise HTTPException(status_code=404, detail=f"Run {run_id} not found")
+
+    return run
+
+@app.get("/runs/{run_id}", response_model=Run)
+def get_run(run_id: str, db:Session = Depends(get_db)):
+    return find_run(db, run_id)
 
 
 
