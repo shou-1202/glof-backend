@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 class Lake(BaseModel):
     model_config = ConfigDict(from_attributes = True)#from_attributes lets pydantic build a lake from lakeRow object reading row.name and all
@@ -25,3 +25,18 @@ class Run(BaseModel):
 
 class LakeCreate(BaseModel):
     name: str
+
+class Job(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    job_id: int = Field(validation_alias="id") #database column is called id but frontend expects job_id. validation_alias = id tells pydantic fill job_id from object id attribute.
+    run_id: str
+    step: str
+    status: str
+    progress: int
+    done_steps: int
+    total_steps: int
+    step_label: str | None = None
+    error: str | None = None
+    created_at: datetime
+    finished_at: datetime | None = None

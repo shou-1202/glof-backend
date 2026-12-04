@@ -2,13 +2,14 @@ import shutil
 import uuid
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, File, Form, UploadFile, Depends
+from fastapi import APIRouter, HTTPException, File, Form, UploadFile, Depends, BackgroundTasks
 from sqlalchemy.orm import Session
 
 from app.db import get_db
 from app.models import RunRow
 from app.schemas import Run
-from app.services import find_lake, find_run
+from app.services import find_lake, find_run, create_job, run_job
+from app.pipeline.demo import fake_task
 
 router = APIRouter(prefix="/runs", tags=["Runs"])
 
@@ -55,3 +56,11 @@ def upload_data(
 @router.get("/{run_id}", response_model=Run)
 def get_run(run_id: str, db:Session = Depends(get_db)):
     return find_run(db, run_id)
+
+@router.post("/{run_id}/test-job", status_code = 202)
+def start_test_job(run_id: str, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+    find_run(db, run_id)
+    job = create_job(db, run_id, step="test", params={"seconds_per_step": 3})
+    background_tasks.add_task(run_job, job.id, fake_task, run_id=run_id, seconds_per_step = 3)
+    return {"job_id": job.id, "status":"queued"}
+
