@@ -1,8 +1,28 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
+from sqlalchemy import func, update
 
-from app.routers import health, lakes, runs, jobs
+from app.db import SessionLocal
+from app.models import JobRow
+from app.routers import health, jobs, lakes, runs
 
-app = FastAPI(title="GLOF Monitoring API")
+@asynccontextmanager  #turns function into a form fastAPI expects
+async def lifespan(app: FastAPI):
+    with SessionLocal() as db:
+        db.execute(
+            update(JobRow)
+            .where(JobRow.status.in_(["queued", "running"]))
+            .values(
+                status ="failed",
+                error="Server restarted during this job; please run the step again",
+                finished_at=func.now(),
+            )
+        )
+        db.commit()
+    yield  # handover control to fastAPI which then serves requests for as long as the server runs
+
+app = FastAPI(title="GLOF Monitoring API", lifespan=lifespan)
 
 app.include_router(health.router)
 app.include_router(lakes.router)

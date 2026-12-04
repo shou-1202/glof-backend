@@ -12,6 +12,7 @@ class LakeRow(Base):
     id: Mapped[int] = mapped_column(primary_key = True)
     name: Mapped[str] = mapped_column(unique=True)
     latitude: Mapped[float| None]
+    longitude: Mapped[float| None]
     min_lon: Mapped[float | None]
     max_lon: Mapped[float | None]
     min_lat: Mapped[float | None]
