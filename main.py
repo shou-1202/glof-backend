@@ -2,67 +2,78 @@ import shutil
 import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, File, Form, UploadFile
-from pydantic import BaseModel
+from fastapi import FastAPI, HTTPException, File, Form, UploadFile, Depends
+from pydantic import BaseModel, ConfigDict
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
+from db import get_db
+from models import LakeRow
 
 
 app = FastAPI(title = "GLOF Monitoring API")
 
 class Lake(BaseModel):
+    model_config = ConfigDict(from_attributes = True)#from_attributes lets pydantic build a lake from lakeRow object reading row.name and all
+    
     id: int
     name: str
-    latest_run_id: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
+    min_lon: float | None = None
+    max_lon: float | None = None
+    min_lat: float | None = None
+    max_lat: float | None = None
 
 class LakeCreate(BaseModel):
     name: str
 
+def find_lake( db: Session ,lake_id: int) -> LakeRow:
+    id = db.get(LakeRow, lake_id)
+    if id is None:
+        raise HTTPException(status_code=404, detail=f"Lake {lake_id} not found")
 
-
-
-LAKES = [
-    {"id": 1, "name": "Shako Lake", "latest_run_id": None},
-    {"id": 2, "name": "Subu Lake", "latest_run_id": None},
-]
-
-def find_lake(lake_id: int) -> dict:
-    for lake in LAKES:
-        if lake.get("id") == lake_id:
-            return lake
-    raise HTTPException(status_code=404, detail=f"Lake {lake_id} not found")
-
+    return id
 
 @app.get("/health")
 def health():
     return {"status": "ok"}
 
 @app.get("/lakes", response_model=list[Lake])
-def lakes():
-    return LAKES
+def lakes(db: Session = Depends(get_db)):
+    return db.scalars(select(LakeRow).order_by(LakeRow.id)).all() #fast api calls get_db as depends call it and passes it in this session it yields and then close it after the work
+   #db.scalars run the query and return a list of lakeRow objects
 
 @app.get("/lakes/{lake_id}", response_model=Lake)
-def get_lake(lake_id: int):
-    return find_lake(lake_id)
+def get_lake(lake_id: int, db: Session = Depends(get_db)):
+    return find_lake(db, lake_id)
 
 @app.post("/lakes", response_model=Lake, status_code=201)
-def add_lake(lake: LakeCreate):
-    new_id = max([l["id"] for l in LAKES], default = 0) + 1
-    new_lake = {"id": new_id, "name":lake.name, "latest_run_id": None}
-    LAKES. append(new_lake)
-    return new_lake
+def add_lake(lake: LakeCreate, db:Session = Depends(get_db)):
+    row = LakeRow(name = lake.name)
+    db.add(row)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=f"A lake named '{lake.name}' already exists")
+    db.refresh(row) #reload it so row.id and row.created_at is filled in
+    return row
 
 @app.post("/runs", status_code=201)
 def upload_data(
     lake_id: int = Form(...),
     dem: UploadFile = File(...),
     sentinel2: list[UploadFile] = File(...),
+    db: Session = Depends(get_db)
 ):
-    find_lake(lake_id)
+    find_lake(db, lake_id)
 
     all_files = [dem] + sentinel2
     for f in all_files:
         if not f.filename.lower().endswith((".tif", ".tiff")):
-            raise HTTPException(status_code=400, detail=f"{f.filename} is not a GeoTiff (.tif or . tiff)")
+            raise HTTPException(status_code=400, detail=f"{f.filename} is not a GeoTiff (.tif or .tiff)")
 
 
     run_id =  uuid.uuid4().hex
