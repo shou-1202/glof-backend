@@ -1,6 +1,8 @@
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, update
 
 from app.db import SessionLocal
@@ -23,6 +25,13 @@ async def lifespan(app: FastAPI):
     yield  # handover control to fastAPI which then serves requests for as long as the server runs
 
 app = FastAPI(title="GLOF Monitoring API", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins = ["http://localhost:5500", "http://127.0.0.1:5500"],
+    allow_methods = ["*"],
+    allow_headers=["*"],
+)
+app.mount("/files", StaticFiles(directory="data/runs"), name="files")
 
 app.include_router(health.router)
 app.include_router(lakes.router)

@@ -44,3 +44,6 @@ class Job(BaseModel):
 class LulcParams(BaseModel):
     ndsi_threshold: float = Field(0.4, ge=-1, le=1)
     ndwi_threshold: float = Field(0.4, ge=-1, le=1)
+
+class DemParams(BaseModel):
+    stream_area_km2: float = Field(0.5, gt=0, le=100)

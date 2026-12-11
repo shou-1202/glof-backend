@@ -1,5 +1,4 @@
 from pathlib import Path
-import re
 
 import numpy as np
 import rasterio
@@ -8,7 +7,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.colors import ListedColormap
 
-from app.pipeline.images import RUNS_DIR, fresh_dir
+from app.pipeline.images import RUNS_DIR, fresh_dir, RUNS_DIR, date_of
 
 # Band positions in the 10-band files: B2 B3 B4 B5 B6 B7 B8 B8A B11 B12
 GREEN, NIR, SWIR1 = 2, 7, 9
@@ -39,12 +38,6 @@ def save_tif(array: np.ndarray, like_path: Path, out_path: Path, dtype: str, nod
 def save_png(array: np.ndarray, out_path: Path, cmap, vmin: float, vmax: float) -> None:
     """Coloured picture for the map; NaN pixels are transparent"""
     plt.imsave(out_path, array, cmap=cmap, vmin=vmin, vmax= vmax)
-
-def date_of(path: Path)-> str:
-    match = re.search(r"\d{4}-\d{2}-\d{2}", path.name)
-    if not match:
-        raise ValueError(f"No date (YYYY-MM-DD) in the file name {path.name}")
-    return match.group(0)
 
 def compute_indices(report, run_id: str, ndsi_threshold: float, ndwi_threshold: float) -> None:
     """Job task: NDSI and NDWI maps and their classes for every date."""

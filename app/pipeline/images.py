@@ -2,10 +2,20 @@ from pathlib import Path
 import shutil
 
 import numpy as np
+import re
 import rasterio
-from rasterio.warp import reproject, Resampling
+from rasterio.warp import reproject, Resampling, transform_bounds
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 
 RUNS_DIR = Path("data") / "runs" #it is a relative path because server will always start from glof-backend
+
+def date_of(path: Path)-> str:
+    match = re.search(r"\d{4}-\d{2}-\d{2}", path.name)
+    if not match:
+        raise ValueError(f"No date (YYYY-MM-DD) in the file name {path.name}")
+    return match.group(0)
 
 def reproject_to_grid(src_path: Path, ref_path: Path, out_path: Path)-> None:
     """Put one image on the pixel grid of the reference image."""
@@ -55,6 +65,17 @@ def equalize_image(src_path: Path, out_path: Path) -> None:
         dst.write(stack)
         dst.descriptions = descriptions
 
+FCC_BANDS = (7, 3, 2)   # positions of B8, B4, B3: false colour, as in notebook cell 3
+
+
+def save_fcc_png(he_path: Path, out_path: Path) -> None:
+    """False-colour preview from the equalised bands; empty pixels transparent."""
+    with rasterio.open(he_path) as src:
+        rgb = np.dstack([src.read(b) for b in FCC_BANDS])
+    rgb = np.nan_to_num(rgb, nan=0.0).clip(0, 1)
+    alpha = (rgb.sum(axis=2) > 0).astype(np.float32)
+    plt.imsave(out_path, np.dstack([rgb, alpha]))
+
 def fresh_dir(path: Path)->Path:
     """Delete a step's output folder and create it empty"""
     if path.exists():
@@ -88,5 +109,14 @@ def prepare_images(report, run_id:str) -> None:
         report(done, total, f"Equalizing {f.name}")
         equalize_image(grid_s2 / f.name, he_s2 / f.name)
         done += 1
+    for f in s2_files:
+        report(done, total, f"Equalizing {f.name}")
+        equalize_image(grid_s2 / f.name, he_s2 / f.name)
+        save_fcc_png(he_s2 / f.name, he_s2 / f"fcc_{date_of(f)}.png")
+        done += 1
 
-    
+def latlon_bounds(path: Path)-> list[list[float]]:
+    """[[south, west], [north, east]] of a raster, in latitude/longitude."""
+    with rasterio.open(path) as src:
+        west, south, east, north = transform_bounds(src.crs, "EPSG:4326", *src.bounds)
+    return [[south, west], [north, east]]
