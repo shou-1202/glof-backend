@@ -21,7 +21,7 @@ class Run(BaseModel):
     lake_id: int
     parent_run_id: str | None = None
     status: str
-    created_at: datetime
+    created_at: datetime | None = None
 
 class LakeCreate(BaseModel):
     name: str
