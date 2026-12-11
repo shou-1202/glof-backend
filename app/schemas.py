@@ -15,13 +15,14 @@ class Lake(BaseModel):
     max_lat: float | None = None
 
 class Run(BaseModel):
-    model_config = ConfigDict(from_attributes = True)
+    model_config = ConfigDict(from_attributes=True)
 
-    id: str
+    run_id: str = Field(validation_alias="id")
     lake_id: int
     parent_run_id: str | None = None
     status: str
     created_at: datetime | None = None
+    uploads: dict[str, int] = {}
 
 class LakeCreate(BaseModel):
     name: str
@@ -47,3 +48,6 @@ class LulcParams(BaseModel):
 
 class DemParams(BaseModel):
     stream_area_km2: float = Field(0.5, gt=0, le=100)
+
+class PointsParams(BaseModel):
+    compute_step_px: int = Field(2, ge=1, le=50)

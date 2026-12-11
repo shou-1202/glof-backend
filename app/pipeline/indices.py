@@ -76,3 +76,30 @@ def compute_indices(report, run_id: str, ndsi_threshold: float, ndwi_threshold: 
             save_png(shown, out / f"{name}_class_{date}.png",
                      ListedColormap(colours), 0, 1)
 
+def lulc_summary(run_id: str, date: str) -> dict | None:
+    """Glacier / lake / land share of the valid pixels, by the notebook's cell 11 rule."""
+    folder = RUNS_DIR / run_id / "indices"
+    snow_path = folder / f"ndsi_class_{date}.tif"
+    water_path = folder / f"ndwi_class_{date}.tif"
+    if not (snow_path.exists() and water_path.exists()):
+        return None
+
+    with rasterio.open(snow_path) as src:
+        snow = src.read(1)
+    with rasterio.open(water_path) as src:
+        water = src.read(1)
+
+    valid = (snow != NO_CLASS) & (water != NO_CLASS)
+    n = int(valid.sum())
+    if n == 0:
+        return None
+
+    lake = valid & (snow == 1) & (water == 1)
+    glacier = valid & (snow == 1) & (water == 0)
+    land = valid & (snow == 0)
+
+    def pct(mask):
+        return round(100 * int(mask.sum()) / n, 1)
+
+    return {"glacier_pct": pct(glacier), "lake_pct": pct(lake), "land_pct": pct(land)}
+

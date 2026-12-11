@@ -7,7 +7,7 @@ from sqlalchemy import func, update
 
 from app.db import SessionLocal
 from app.models import JobRow
-from app.routers import health, jobs, lakes, runs
+from app.routers import health, jobs, lakes, runs, preprocess
 
 @asynccontextmanager  #turns function into a form fastAPI expects
 async def lifespan(app: FastAPI):
@@ -33,6 +33,7 @@ app.add_middleware(
 )
 app.mount("/files", StaticFiles(directory="data/runs"), name="files")
 
+app.include_router(preprocess.router)
 app.include_router(health.router)
 app.include_router(lakes.router)
 app.include_router(runs.router)

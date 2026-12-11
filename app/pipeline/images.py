@@ -99,15 +99,11 @@ def prepare_images(report, run_id:str) -> None:
     grid_s2 = fresh_dir(run_dir / "grid" / "sentinel2")
     he_s2 = fresh_dir(run_dir / "he" / "sentinel2")
 
-    total = 2*(len(s2_files))
+    total = 2 * len(s2_files)
     done = 0
     for f in s2_files:
         report(done, total, f"Reprojecting {f.name}")
         reproject_to_grid(f, ref, grid_s2 / f.name)
-        done+=1
-    for f in s2_files:
-        report(done, total, f"Equalizing {f.name}")
-        equalize_image(grid_s2 / f.name, he_s2 / f.name)
         done += 1
     for f in s2_files:
         report(done, total, f"Equalizing {f.name}")
@@ -120,3 +116,12 @@ def latlon_bounds(path: Path)-> list[list[float]]:
     with rasterio.open(path) as src:
         west, south, east, north = transform_bounds(src.crs, "EPSG:4326", *src.bounds)
     return [[south, west], [north, east]]
+
+def count_uploads(run_id: str) -> dict[str, int]:
+    """How many files of each kind were uploaded for a run."""
+    run_dir = RUNS_DIR / run_id
+    return {
+        "sentinel2": len(list((run_dir / "sentinel2").glob("*.tif*"))),
+        "reference": len(list((run_dir / "ref").glob("*.tif*"))),
+        "dem": len(list((run_dir / "dem").glob("*.tif*"))),
+    }

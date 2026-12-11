@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select
 import traceback
 from datetime import datetime, timezone
+from pathlib import Path
 
 from app.db import SessionLocal
 
@@ -69,14 +70,22 @@ def run_job(job_id:int, task, **kwargs):
         db.close()
 
 # to ensure not to run second job if one job is already running
-def ensure_no_active_job(db: Session, run_id: str, step: str)-> None:
+def ensure_no_active_job(db: Session, run_id: str, steps: str | list[str]) -> None:
+    if isinstance(steps, str):
+        steps = [steps]
     active = db.scalars(
         select(JobRow).where(
             JobRow.run_id == run_id,
-            JobRow.step == step,
+            JobRow.step.in_(steps),
             JobRow.status.in_(["queued", "running"]),
         )
     ).first()
     if active:
         raise HTTPException(status_code=409,
-                            detail=f"A {step} job is already {active.status} for this run (job {active.id})")
+                            detail=f"A {active.step} job is already {active.status} for this run (job {active.id})")
+    
+def file_url(run_id: str, path: Path, run_dir: Path) -> str:
+    """URL of a run file, with its modification time as a version for the browser cache."""
+    rel = path.relative_to(run_dir).as_posix()
+    return f"/files/{run_id}/{rel}?v={int(path.stat().st_mtime)}"
+
