@@ -1,5 +1,6 @@
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
+from sqlalchemy import select
 import traceback
 from datetime import datetime, timezone
 
@@ -66,3 +67,16 @@ def run_job(job_id:int, task, **kwargs):
         traceback.print_exc()
     finally:
         db.close()
+
+# to ensure not to run second job if one job is already running
+def ensure_no_active_job(db: Session, run_id: str, step: str)-> None:
+    active = db.scalars(
+        select(JobRow).where(
+            JobRow.run_id == run_id,
+            JobRow.step == step,
+            JobRow.status.in_(["queued", "running"]),
+        )
+    ).first()
+    if active:
+        raise HTTPException(status_code=409,
+                            detail=f"A {step} job is already {active.status} for this run (job {active.id})")

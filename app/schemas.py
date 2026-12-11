@@ -40,3 +40,7 @@ class Job(BaseModel):
     error: str | None = None
     created_at: datetime
     finished_at: datetime | None = None
+
+class LulcParams(BaseModel):
+    ndsi_threshold: float = Field(0.4, ge=-1, le=1)
+    ndwi_threshold: float = Field(0.4, ge=-1, le=1)

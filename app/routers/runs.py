@@ -10,6 +10,9 @@ from app.models import RunRow
 from app.schemas import Run
 from app.services import find_lake, find_run, create_job, run_job
 from app.pipeline.demo import fake_task
+from app.schemas import LulcParams
+from app.services import ensure_no_active_job
+from app.pipeline.lulc import run_lulc
 
 router = APIRouter(prefix="/runs", tags=["Runs"])
 
@@ -62,5 +65,18 @@ def start_test_job(run_id: str, background_tasks: BackgroundTasks, db: Session =
     find_run(db, run_id)
     job = create_job(db, run_id, step="test", params={"seconds_per_step": 3})
     background_tasks.add_task(run_job, job.id, fake_task, run_id=run_id, seconds_per_step = 3)
+    return {"job_id": job.id, "status":"queued"}
+
+@router.post("/{run_id}/lulc", status_code=202)
+def start_lulc(
+    run_id: str,
+    params: LulcParams,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+):
+    find_run(db, run_id)
+    ensure_no_active_job(db, run_id, "lulc")
+    job = create_job(db, run_id, step="lulc", params=params.model_dump())
+    background_tasks.add_task(run_job, job.id, run_lulc, run_id=run_id, **params.model_dump())
     return {"job_id": job.id, "status":"queued"}
 
