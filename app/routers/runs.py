@@ -18,39 +18,39 @@ def upload_data(
     lake_id: int = Form(...),
     dem: UploadFile = File(...),
     sentinel2: list[UploadFile] = File(...),
+    reference: UploadFile = File(...),
     db: Session = Depends(get_db)
 ):
     find_lake(db, lake_id)
 
-    all_files = [dem] + sentinel2
-    for f in all_files:
-        if not f.filename.lower().endswith((".tif", ".tiff")):
-            raise HTTPException(status_code=400, detail=f"{f.filename} is not a GeoTiff (.tif or .tiff)")
+    groups = {"sentinel2": sentinel2, "ref": [reference], "dem": [dem]}
 
+    for files in groups.values():
+        for f in files:
+            if not f.filename.lower().endswith((".tif", ".tiff")):
+                raise HTTPException(status_code=400,
+                                    detail=f"{f.filename} is not a GeoTIFF (.tif or .tiff)")
 
-    run_id =  uuid.uuid4().hex
-
+    run_id = uuid.uuid4().hex
     run = RunRow(id=run_id, lake_id=lake_id, status="uploading")
     db.add(run)
     db.commit()
 
-    #Create folder for every run id means for every upload
     folder = Path("data/runs") / run_id
-    folder.mkdir(parents=True, exist_ok=True)
-
-    #so for every file upload save it in folder
     try:
-        for f in all_files:
-            with open(folder / f.filename, "wb") as out:
-                shutil.copyfileobj(f.file, out)
+        for sub, files in groups.items():
+            sub_dir = folder / sub
+            sub_dir.mkdir(parents=True, exist_ok=True)
+            for f in files:
+                with open(sub_dir / Path(f.filename).name, "wb") as out:
+                    shutil.copyfileobj(f.file, out)
     except OSError:
         run.status = "failed"
         db.commit()
-        raise HTTPException(status_code=500, detail="Saving the uploaded file failed")
+        raise HTTPException(status_code=500, detail="Saving the uploaded files failed")
 
     run.status = "uploaded"
     db.commit()
-    
     return {"run_id": run_id}
 
 @router.get("/{run_id}", response_model=Run)
